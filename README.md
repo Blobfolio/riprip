@@ -28,7 +28,7 @@ Beyond that, it supports all the good things:
 * Subchannel timecode synchronization
 * Drive read offset auto-detection and correction
 * [AccurateRip](https://accuraterip.com/) and [CUETools](https://cue.tools/wiki/CUETools_Database) checksum verification
-* CUETools parity data (automatic repair)
+* CUETools parity/repair
 * HTOA (pregap) tracks
 * CD-Text and Sub-Q metadata
 * Cache busting
@@ -84,9 +84,9 @@ Rip Rip Hooray! does its best to _mitigate_ drive confusion and inconsistency, b
 
 When a disc's surface is as pocked and cratered as the moon's, or disc rot has started to take hold, chances are some of that data will remain inaccessible, no matter how many times a drive, or multiple drives, attempts to re-read it.
 
-For rips that are almost-but-not-quite perfect, Rip Rip will use parity data from the [CUETools](http://cue.tools/wiki/Main_Page) database (when available) to automatically correct the remaining issues, but if the state is too inconsistent, additional passes may be necessary before that can happen.
+Rip Rip can often correct minor discrepancies automatically using parity data from the [CUETools](http://cue.tools/wiki/Main_Page) database, but that reference isn't available for all discs, and even when it is, _your_ rip still needs to be accurate _enough_ that the outstanding issues can be qualified as "minor".
 
-Hopefully with a little back-and-forth, all the data will be accurately recovered!
+Depending on what you're working with, it might take one pass or a dozen, but sooner or later, you'll have successfully rescued everything, or everything you can.
 
 
 
@@ -114,7 +114,7 @@ riprip
 > [!NOTE]
 > Some systems will require you run `sudo riprip`[^2] instead.
 
-Rip Rip will check each track against both the [AccurateRip](https://accuraterip.com/) and [CUETools](https://cue.tools/wiki/CUETools_Database) databases to verify its accuracy, letting you know which were rescued, and which need more work.
+Rip Rip will compare each ripped track against both the [AccurateRip](https://accuraterip.com/) and [CUETools](https://cue.tools/wiki/CUETools_Database) databases to verify the result, and let you know where things stand at the end of each run.
 
 If _all_ tracks verify, hooray! You're done!
 
@@ -178,11 +178,16 @@ Optical drives and drivers are weird, so please don't hesitate to open an [issue
 
 ## Installation
 
-Debian and Ubuntu users can grab the x86-64-v3 `.deb` package attached to the [latest release](https://github.com/Blobfolio/riprip/releases/latest), and Arch Linux users can install the same through [AUR](https://aur.archlinux.org/packages/riprip-bin) (thanks @Dominiquini!).
+| System | Architecture | Method | :heart: |
+| ------ | ------------ | ------ | --- |
+| Arch Linux,<br>CachyOS,<br>etc. | x86-64-v3 | [AUR](https://aur.archlinux.org/packages/riprip-bin) | @dominiquini |
+| Debian,<br>Ubuntu,<br>etc. | x86-64-v3 | [`.deb`](https://github.com/Blobfolio/riprip/releases/latest) | |
+| macOS | arm64 | [coming soon](https://github.com/Blobfolio/riprip/issues/18) | @elmattic |
+| Windows 11 | x64 | [`.exe`](https://github.com/Blobfolio/riprip/releases/latest) | |
 
-(Homebrew integration for macOS is [coming soon](https://github.com/Blobfolio/riprip/issues/18).)
+To get Rip Rip up and running on other supported systems…
 
-To get Rip Rip up and running on other supported systems, it just needs to be built from source.
+### Building From Source
 
 There are a few pre-requisites, but unless this is the first package you've ever tried to build, you probably already have them:
 
@@ -213,7 +218,7 @@ If you run into any issues or would like to help make Rip Rip available on more 
 
 ### Offline/Vendored Builds
 
-If your build environment lacks networking support, pre-download the `Source code (tar.gz)` and `vendored-sources.tar.zst` assets attached to the [release](https://github.com/Blobfolio/riprip/releases/latest), then:
+If your build environment lacks networking support, pre-download the `Source code (tar.gz)` and `vendored-sources.tar.zst` [release assets](https://github.com/Blobfolio/riprip/releases/latest), then:
 
 ```bash
 # Extract the source code.
