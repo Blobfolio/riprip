@@ -17,10 +17,9 @@ use crate::{
 	RipOptions,
 	RipSample,
 	RipState,
-	SAMPLES_PER_SECTOR,
 };
 use cdtoc::{
-	CtdbParitySettings,
+	CtdbParityFingerprint,
 	Toc,
 	Track,
 	TrackNumSet,
@@ -50,7 +49,7 @@ use tempfile::TempDir;
 /// # CTDB Stride in Stereo Frames.
 ///
 /// Ten sectors worth of stereo samples, i.e. `5880`.
-const STRIDE:  NonZeroU16 = CtdbParitySettings::STRIDE;
+const STRIDE:  NonZeroU16 = CtdbParityFingerprint::STRIDE;
 
 
 
@@ -358,8 +357,6 @@ impl Audio {
 		verified_ctdb: TrackNumSet,
 		killed: KillSwitch,
 	) -> Option<Self> {
-		const AR_MARGIN: usize = 5 * (SAMPLES_PER_SECTOR as usize) + 1;
-
 		let mut pcm = Vec::new();
 		if pcm.try_reserve_exact(2 * frames).is_err() {
 			let capacity = 2 * frames;
@@ -376,13 +373,9 @@ impl Audio {
 
 		let mut boundaries = Vec::with_capacity(toc.audio_len() + 1);
 		let mut overlaps = Vec::new();
-		let trim_end = usize::from(STRIDE.get()) + frames % usize::from(STRIDE.get());
-
 		for track in toc.audio_tracks() {
 			if killed.killed() { return None; }
 
-			let len = track.duration().samples() as usize;
-			let position = track.position();
 			let start = quality.len();
 			boundaries.push(start);
 
@@ -390,6 +383,7 @@ impl Audio {
 			let samples = state.track_slice();
 
 			// This should never happen.
+			let len = track.samples() as usize;
 			if samples.len() != len {
 				std::hint::cold_path();
 				log!(
@@ -400,23 +394,27 @@ impl Audio {
 				return None;
 			}
 
-			let trusted_ar = verified_ar.contains(track.number());
-			let trusted_ctdb = verified_ctdb.contains(track.number());
+			// Both verification services come with coverage gaps, varying by
+			// track.
+			let rng_ar = track.accuraterip_skip_len()
+				.filter(|_| verified_ar.contains(track.number()))
+				.map_or(
+					0..0,
+					|(skip_lhs, skip_rhs)|
+						usize::from(skip_lhs)..samples.len().saturating_sub(usize::from(skip_rhs))
+				);
+			let rng_ctdb = track.ctdb_skip_len()
+				.filter(|_| verified_ctdb.contains(track.number()))
+				.map_or(
+					0..0,
+					|(skip_lhs, skip_rhs)|
+						usize::from(skip_lhs + STRIDE.get())..samples.len().saturating_sub(usize::from(skip_rhs + STRIDE.get()))
+				);
+
 			for (at, sample) in samples.iter().enumerate() {
 				pcm.extend_from_slice(sample.as_pair().as_slice());
-
-				let in_ar =
-					(! position.is_first() || at >= AR_MARGIN) &&
-					(! position.is_last() || at + AR_MARGIN < len);
-				let ctdb_left =
-					if position.is_first() { usize::from(STRIDE.get()) * 2 }
-					else { usize::from(STRIDE.get()) };
-				let ctdb_right =
-					if position.is_last() { trim_end + usize::from(STRIDE.get()) }
-					else { usize::from(STRIDE.get()) };
-				let in_ctdb = at >= ctdb_left && at + ctdb_right < len;
 				quality.push(
-					if (trusted_ar && in_ar) || (trusted_ctdb && in_ctdb) { Quality::Trusted }
+					if rng_ar.contains(&at) || rng_ctdb.contains(&at) { Quality::Trusted }
 					else if sample.is_bad() || matches!(sample, RipSample::Lead) { Quality::Erasure }
 					else if sample.is_likely(opts.rereads()) { Quality::Likely }
 					else { Quality::Weak }
@@ -442,7 +440,7 @@ impl Audio {
 
 		let overlap_changes = overlap_changes(
 			frames,
-			trim_end,
+			usize::from(STRIDE.get()) + frames % usize::from(STRIDE.get()),
 			overlaps,
 			&mut pcm,
 			&mut quality,

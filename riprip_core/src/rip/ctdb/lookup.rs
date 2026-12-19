@@ -15,7 +15,7 @@ use cdtoc::{
 	CtdbLookup,
 	CtdbLookupEntry,
 	CtdbParityData,
-	CtdbParitySettings,
+	CtdbParityFingerprint,
 	Toc,
 };
 use std::{
@@ -44,7 +44,7 @@ pub(super) struct Entry {
 	pub(super) checks: Vec<(Range<usize>, u32)>,
 
 	/// # Parity Syndrome (First Channel Lane).
-	reference: CtdbParitySettings,
+	reference: CtdbParityFingerprint,
 
 	/// # Parity Data.
 	pub(super) parity_data: CtdbParityData,
@@ -94,7 +94,7 @@ impl Entry {
 					confidence: e.confidence(),
 					disc_checksum: e.disc_checksum(),
 					checks,
-					reference: e.parity_settings(),
+					reference: e.parity_fingerprint(),
 					parity_data: data,
 				})
 			})
@@ -131,7 +131,7 @@ impl Entry {
 
 	#[must_use]
 	/// # Reference Syndrome.
-	pub(super) const fn reference(&self) -> &CtdbParitySettings { &self.reference }
+	pub(super) const fn reference(&self) -> &CtdbParityFingerprint { &self.reference }
 }
 
 #[cfg(test)]
@@ -166,7 +166,7 @@ impl Entry {
 				(0..split, crc(pcm, window.start..pivot)),
 				(split..pcm.len() / 2, crc(pcm, pivot..window.end)),
 			],
-			reference: CtdbParitySettings::Npar8([0_u16; 8]),
+			reference: CtdbParityFingerprint::Npar8([0_u16; 8]),
 			parity_data,
 		}
 	}
@@ -195,7 +195,7 @@ fn fetch_parity(entry: &CtdbLookupEntry) -> Option<CtdbParityData> {
 	let dst = cache_path(format!("{CACHE_SCRATCH}/ctdb-parity__{}.bin", entry.id())).ok()?;
 	let raw = fetch(&dst, Some(&url))?;
 
-	let Some(data) = entry.parity_settings().parse_parity_data(&raw) else {
+	let Some(data) = entry.parity_fingerprint().parse_parity_data(&raw) else {
 		std::hint::cold_path();
 		log!(@trace [url, raw] "Unable to parse CTDB parity data.");
 		return None;

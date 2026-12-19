@@ -124,23 +124,17 @@ impl AccurateRipVerification {
 		quiet: bool,
 	) -> Option<Self> {
 		// Short-circuit: does not apply to HTOA.
-		if track.is_htoa() { return None; }
+		let (start, end) = track.accuraterip_skip_len()?;
 
 		// Fetch/cache the checksums.
 		let chk = fetch_accuraterip_checksums(toc, track, quiet)?;
 
 		// Figure out which samples we need to crunch.
-		let pos = track.position();
-		let start =
-			if pos.is_first() { usize::from(SAMPLES_PER_SECTOR) * 5 - 1 }
-			else { 0 };
-		let end =
-			if pos.is_last() { data.len().saturating_sub(usize::from(SAMPLES_PER_SECTOR) * 5 + 1) }
-			else { data.len() };
-		if end <= start {
+		let rng = usize::from(start)..data.len().saturating_sub(usize::from(end));
+		if rng.is_empty() {
 			if ! quiet {
 				log!(
-					@trace [start, end]
+					@trace [rng]
 					"Track {} is not long enough for AccurateRip checksumming.",
 					track.number(),
 				);
@@ -151,10 +145,9 @@ impl AccurateRipVerification {
 		// Crunch!
 		let mut crc1 = Wrapping(0_u64); // Version #1.
 		let mut crc2 = Wrapping(0_u64); // Version #2.
-		let mut idx = 0;
 
-		for sample in data {
-			if start <= idx && idx <= end {
+		for (idx, sample) in data.iter().enumerate() {
+			if rng.contains(&idx) {
 				let sample = sample.as_array();
 				let v = Wrapping(u64::from_le_bytes([
 					sample[0], sample[1], sample[2], sample[3], 0, 0, 0, 0,
@@ -166,9 +159,6 @@ impl AccurateRipVerification {
 				crc1 += kv;
 				crc2 += (kv.0 >> 32) + (kv.0 & 0xFFFF_FFFF);
 			}
-
-			idx += 1;
-			if idx > end { break; }
 		}
 
 		// Sixty-four bits were only used to help with overflow; the final checksum
@@ -294,8 +284,7 @@ impl CtdbVerification {
 	/// `0` for any value less than `2` to avoid confusion.
 	pub(crate) fn verify(toc: &Toc, track: Track, data: &[RipSample], quiet: bool)
 	-> Option<Self> {
-		// Short-circuit: does not apply to HTOA.
-		if track.is_htoa() { return None; }
+		let (gap_start, gap_end) = track.ctdb_skip_len()?;
 
 		// Fetch/cache the checksums.
 		let mut checksums = fetch_ctdb_checksums(toc, track, quiet)?;
@@ -305,24 +294,14 @@ impl CtdbVerification {
 		// the track that might get shifted off or are ignored. That works out
 		// to `max-shift * 2`, with a bit extra for the first and last track to
 		// account for their ignored regions.
-		let pos = track.position();
-		let prefix =
-			// The first 10 sectors are ignored for the first track.
-			if pos.is_first() { CTDB_WIGGLE_SAMPLES * 3 }
-			else { CTDB_WIGGLE_SAMPLES * 2 };
-		let suffix =
-			// The last 10 + (album % 10) sectors are ignored for the last track.
-			if pos.is_last() {
-				CTDB_WIGGLE_SAMPLES * 3 +
-				usize::try_from(toc.duration().samples()).ok()? % CTDB_WIGGLE_SAMPLES
-			}
-			else { CTDB_WIGGLE_SAMPLES * 2 };
+		let prefix = CTDB_WIGGLE_SAMPLES * 2 + usize::from(gap_start);
+		let suffix = CTDB_WIGGLE_SAMPLES * 2 + usize::from(gap_end);
 
 		// Prefix and suffix are in samples, but it will also be handy to know
 		// how many bytes are being ignored for the start and end, so let's
 		// calculate that now.
-		let ignore_first = (prefix - CTDB_WIGGLE_SAMPLES * 2) * usize::from(BYTES_PER_SAMPLE);
-		let ignore_last = (suffix - CTDB_WIGGLE_SAMPLES * 2) * usize::from(BYTES_PER_SAMPLE);
+		let ignore_first = usize::from(gap_start * BYTES_PER_SAMPLE);
+		let ignore_last = usize::from(gap_end * BYTES_PER_SAMPLE);
 
 		// Before we start slicing, make sure there is at least one sector's
 		// worth of data to shove in the middle, or it's too short to bother
