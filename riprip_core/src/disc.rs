@@ -676,18 +676,18 @@ fn write_repairability(
 				"  repair will not be possible.",
 			),
 			RepairError::Alignment => concat!(
-				" Automatic repair is not currently possible as the rip",
-				"  doesn't match the associated parity data, but that",
+				" Automatic repair is not currently possible as the rip\n",
+				"  doesn't match the associated parity data, but that\n",
 				"  might change after a few more passes.",
 			),
 			RepairError::Codeword | RepairError::Checksum => concat!(
-				" Parity data exists for this disc, but the rip is too",
-				"  inconsistent for automatic repair. Give it a few more",
+				" Parity data exists for this disc, but the rip is too\n",
+				"  inconsistent for automatic repair. Give it a few more\n",
 				"  passes and see what happens!",
 			),
 			RepairError::Ambiguous => concat!(
-				" Multiple conflicting repair solutions exist for this",
-				"  rip so no fixes have been attempted. Additional passes",
+				" Multiple conflicting repair solutions exist for this\n",
+				"  rip so no fixes have been attempted. Additional passes\n",
 				"  may help resolve the ambiguity.",
 			),
 
