@@ -6,7 +6,7 @@
 [![contributions welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square&label=contributions)](https://github.com/Blobfolio/riprip/issues)
 
 
-Rip Rip Hooray! is a specialized audio CD-ripper for Linux and macOS that is optimized for _track recovery_.
+Rip Rip Hooray! is a specialized audio CD-ripper for Linux and macOS (and Windows too) that is optimized for _track recovery_.
 
 <img src="https://github.com/Blobfolio/riprip/raw/master/riprip_core/skel/riprip-a.webp" width="30%" alt="Rip Rip rip settings confirmation screen."></img> <img src="https://github.com/Blobfolio/riprip/raw/master/riprip_core/skel/riprip-b.webp" width="60%" alt="Rip Rip rip settings confirmation screen."></img>
 
@@ -28,7 +28,7 @@ Beyond that, it supports all the good things:
 * Subchannel timecode synchronization
 * Drive read offset auto-detection and correction
 * [AccurateRip](https://accuraterip.com/) and [CUETools](https://cue.tools/wiki/CUETools_Database) checksum verification
-* CUETools parity/repair
+* CUETools parity/repair[^1]
 * HTOA (pregap) tracks
 * CD-Text and Sub-Q metadata
 * Cache busting
@@ -49,7 +49,7 @@ Rip Rip can also be used to summarize a disc's track layout, and calculate and d
 
 ## Requirements
 
-Rip Rip Hooray! is a command line application for 64-bit Linux and macOS, though it'll technically run on x64 Windows 11[^1] too if that's all you've got.
+Rip Rip Hooray! is a command line application for 64-bit Linux and macOS, though it'll run on x64 Windows 11[^2] too if that's all you've got. :laughing:
 
 It's fully self-contained and has no other runtime dependencies.
 
@@ -63,10 +63,6 @@ Because of its focus on _recovery_, Rip Rip Hooray! imposes stricter requirement
 * C2 Error Pointers
 
 The drive will also need a known [read offset](https://www.accuraterip.com/driveoffsets.htm) to be auto-detected, or you'll need to know and enter the appropriate value using the `-o`/`--offset` option.
-
-If your drive has a read buffer cache that isn't auto-detected, enter its size in **kilobytes** with the `-c`/`--cache` option so Rip Rip can try to mitigate its effects.
-
-Programmatic detection of cache size is unreliable, so Rip Rip maintains its own manual list. To have your drive included, simply open an [issue](https://github.com/Blobfolio/riprip/issues) with your drive's vendor/model string — as displayed by Rip Rip — and a link to a manual/spec page showing the value.
 
 
 ### Disk/RAM
@@ -112,7 +108,7 @@ riprip
 ```
 
 > [!NOTE]
-> Some systems will require you run `sudo riprip`[^2] instead.
+> Some systems will require you run `sudo riprip`[^3] instead.
 
 Rip Rip will compare each ripped track against both the [AccurateRip](https://accuraterip.com/) and [CUETools](https://cue.tools/wiki/CUETools_Database) databases to verify the result, and let you know where things stand at the end of each run.
 
@@ -192,7 +188,7 @@ To get Rip Rip up and running on other supported systems…
 There are a few pre-requisites, but unless this is the first package you've ever tried to build, you probably already have them:
 
 * [Rust](https://rustup.rs/) (latest stable)
-* `clang` or `gcc` (Linux), `Xcode` (macOS)[^3], `MSVC` (Windows)
+* `clang` or `gcc` (Linux), `Xcode` (macOS)[^4], `MSVC` (Windows)
 * [`CMake`](https://github.com/aws/aws-lc-rs/blob/main/aws-lc-sys/CMakeLists.txt#L4C32-L4C42)
 
 > [!NOTE]
@@ -242,6 +238,7 @@ cargo build \
 
 
 
-[^1]: The Windows Command Line Experience™ frankly sucks. Haha.
-[^2]: To enable "sudo" on Windows, see [here](https://learn.microsoft.com/en-us/windows/advanced-settings/sudo/).
-[^3]: To install Xcode, run: `xcode-select --install`
+[^1]: Similar to [CIRC](https://en.wikipedia.org/wiki/Cross-interleaved_Reed%E2%80%93Solomon_coding),<sup>([See Also](https://en.wikipedia.org/wiki/Lie-to-children))</sup> Rip Rip leverages known [Reed-Solomon codewords](https://en.wikipedia.org/wiki/Reed%E2%80%93Solomon_error_correction) to (try to) automatically correct any small, scattered error bursts tainting imperfect rips. The mathematics are all-or-nothing; either _every_ visible track will come away clean and perfect, or repair will fail, leaving your rip exactly as it was before the attempt.
+[^2]: The Windows Command Line Experience™ has never been _great_, but it's at least tolerable with [Windows Terminal](https://en.wikipedia.org/wiki/Windows_Terminal) or something like [Ghostty](https://github.com/phalladar/ghostty-windows).
+[^3]: To enable "sudo" on Windows, see [here](https://learn.microsoft.com/en-us/windows/advanced-settings/sudo/).
+[^4]: To install Xcode, run: `xcode-select --install`

@@ -110,9 +110,10 @@ UNUSUAL SETTINGS:"), ansi!((dim, violet) "
         --confidence <NUM>
                       Consider a track accurately ripped — i.e. stop working on
                       it — when AccurateRip and/or CUETools matches are found
-                      with a confidence of at least <NUM>. Raise this value if
-                      you personally fucked up the database(s) with prior bad
-                      rips, otherwise the default should be fine. Haha.
+                      with a confidence of at least <NUM>. (The parity data
+                      used for repair must likewise meet this threshold.) Raise
+                      <NUM> if you personally fucked up the database(s) with
+                      prior bad rips, otherwise stick with the default. Haha.
                       [default: 3; range: 1..=10]", ansi!((dim, violet) "
                       ---------------------------------------------------------"), "
         --no-ctdb-repair
