@@ -46,6 +46,7 @@ jobs:
         Copy-Item target/x86_64-pc-windows-msvc/release/riprip.exe "riprip_${version}-1.exe"
 
     - name: Attach
+      shell: pwsh
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
