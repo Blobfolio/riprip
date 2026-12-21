@@ -251,6 +251,9 @@ pub enum RipRipError {
 	/// # State Save.
 	StateSave(u8),
 
+	/// # State Version.
+	StateVersion(u8),
+
 	/// # Subchannel Desync.
 	SubchannelDesync,
 
@@ -339,6 +342,10 @@ impl fmt::Display for RipRipError {
 			Self::RipOverflow => f.write_str("The numbers are too big for this system architecture."),
 			Self::StateCorrupt(n) => write!(f, "The state data for track #{n} is corrupt; rerip this track with --no-resume to start over."),
 			Self::StateSave(n) => write!(f, "Unable to save the state data for track #{n}."),
+			Self::StateVersion(n) => write!(
+				f,
+				"Track #{n} cannot be resumed with this Rip Rip version due to internal formatting changes; temporarily revert to the previous release or use --no-resume to start over.",
+			),
 			Self::SubchannelDesync => f.write_str("Subchannel desync."),
 			Self::TrackFormat(n) => write!(f, "Unsupported track type ({n})."),
 			Self::TrackLba(n) => write!(f, "Unable to obtain LBA ({n})."),

@@ -55,7 +55,7 @@ const BUFFER_SIZE: usize = 16 * 1024;
 /// This is used to identify `RipState` files, as well as the format "version"
 /// used at the time of their construction, making sure we don't waste time
 /// trying to shove bytes into the wrong format.
-const MAGIC: [u8; 8] = *b"RRip0003";
+const MAGIC: [u8; 8] = *b"RRip0004";
 
 /// # Wave Header.
 ///
@@ -164,7 +164,9 @@ impl RipState {
 
 		let mut state = Self::new(toc, track, &opts.preserve_data()).ok()?;
 
-		// Read the temporary wave export.
+		// Read the temporary wave export. (No need to parse the header; we
+		// wrote this file ourselves just a moment ago and will only end up
+		// keeping the result if the checksum checks out.)
 		let wav = std::fs::read(&src).ok()?;
 		let (wav_slice, rem) = wav.get(WAVE_HEADER.len()..)?.as_chunks::<{BYTES_PER_SAMPLE as usize}>();
 		if ! rem.is_empty() { return None; }
@@ -254,6 +256,11 @@ impl RipState {
 				// Magic header.
 				let mut buf = [0_u8; MAGIC.len()];
 				if file.read_exact(&mut buf).is_err() || buf != MAGIC {
+					// Version change?
+					if matches!(buf, [b'R', b'R', b'i', b'p', b'0'..=b'9', b'0'..=b'9', b'0'..=b'9', b'0'..=b'9']) {
+						return Err(RipRipError::StateVersion(idx));
+					}
+
 					return Err(RipRipError::StateCorrupt(idx));
 				}
 
