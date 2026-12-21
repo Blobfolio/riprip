@@ -9,14 +9,15 @@ mod rs;
 
 
 use crate::{
+	BYTES_PER_SAMPLE,
 	cache_path,
 	CACHE_SCRATCH,
 	KillSwitch,
 	macros::log,
-	track_path,
 	RipOptions,
 	RipSample,
 	RipState,
+	track_path,
 };
 use cdtoc::{
 	CtdbParityFingerprint,
@@ -546,8 +547,10 @@ fn matches_wave(path: &Path, frames: usize, start: usize, pcm: &[u16]) -> Option
 	// Parse the header.
 	let mut header = [0; WAVE_HEADER.len()];
 	wav.read_exact(&mut header).ok()?;
-	let data_len = u32::try_from(frames * 4).ok()?;
-	if header[..4] != WAVE_HEADER[..4] || header[8..40] != WAVE_HEADER[8..40] ||
+	let data_len = u32::try_from(frames * usize::from(BYTES_PER_SAMPLE)).ok()?;
+	if
+		header[..4] != WAVE_HEADER[..4] ||
+		header[8..40] != WAVE_HEADER[8..40] ||
 		header[40..] != data_len.to_le_bytes() ||
 		wav.metadata().ok()?.len() != u64::from(data_len) + header.len() as u64
 	{
@@ -555,7 +558,7 @@ fn matches_wave(path: &Path, frames: usize, start: usize, pcm: &[u16]) -> Option
 	}
 
 	// Seek to the start of the data.
-	i64::try_from(start * 4)
+	i64::try_from(start * usize::from(BYTES_PER_SAMPLE))
 		.ok()
 		.and_then(|v| wav.seek(SeekFrom::Current(v)).ok())?;
 
