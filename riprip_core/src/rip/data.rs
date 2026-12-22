@@ -66,7 +66,7 @@ pub(super) const WAVE_HEADER: [u8; 44] = [
 	0, 0, 0, 0,        // Total file size, minus RIFF and these four bytes
 	87, 65, 86, 69,    // "WAVE"
 	102, 109, 116, 32, // "fmt "
-	16, 0, 0, 0,       // 16: length of the above.
+	16, 0, 0, 0,       // 16: length of the "fmt" chunk data to follow.
 	1, 0,              // 1: PCM format.
 	2, 0,              // 2: Number of channels.
 	68, 172, 0, 0,     // 44,100: Sample rate.
@@ -74,7 +74,7 @@ pub(super) const WAVE_HEADER: [u8; 44] = [
 	4, 0,              // 4: bps * channels / 8.
 	16, 0,             // 16: Bits per sample.
 	100, 97, 116, 97,  // "data"
-	0, 0, 0, 0,        // Size of the data portion (all that comes next).
+	0, 0, 0, 0,        // Length of the "data" chunk data to follow.
 ];
 
 
