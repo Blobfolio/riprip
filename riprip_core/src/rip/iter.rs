@@ -5,16 +5,20 @@
 use crate::{
 	RipRipError,
 	RipSample,
-	SAMPLES_PER_SECTOR,
 };
 use std::{
-	iter::Rev,
-	range::legacy::Range,
-	slice::{
-		ChunksExactMut,
-		RChunksExactMut,
+	iter::{
+		FusedIterator,
+		Rev,
 	},
+	range::legacy::Range,
+	slice::IterMut,
 };
+
+
+
+/// # Samples Per Sector.
+const SAMPLES_PER_SECTOR: usize = crate::SAMPLES_PER_SECTOR as usize;
 
 
 
@@ -32,10 +36,10 @@ use std::{
 /// either way ultimately yields the same data.
 pub(super) struct OffsetRipIter<'a> {
 	/// # Reader.
-	read: EitherRangeIter,
+	read: EitherIter<Range<i32>>,
 
 	/// # Writer.
-	write: EitherChunksIter<'a>,
+	write: EitherIter<IterMut<'a, [RipSample; SAMPLES_PER_SECTOR]>>,
 }
 
 impl<'a> OffsetRipIter<'a> {
@@ -48,16 +52,18 @@ impl<'a> OffsetRipIter<'a> {
 	/// This method contains a lot of pseudo-assertions that will trigger an
 	/// error if there's a bug, but since that shouldn't ever happen, it should
 	/// be fine. ;)
-	pub(super) fn new(lsn: Range<i32>, slice: &'a mut[RipSample], backwards: bool)
+	pub(super) fn new(lsn: Range<i32>, slice: &'a mut [RipSample], backwards: bool)
 	-> Result<Self, RipRipError> {
 		// Get the read part going first.
-		let read = EitherRangeIter::new(lsn, backwards);
+		let read = EitherIter::new(lsn, backwards);
 
-		// Make sure the slice is sector aligned.
-		if ! slice.len().is_multiple_of(usize::from(SAMPLES_PER_SECTOR)) {
+		// Now the write part.
+		let (chunks, rem) = slice.as_chunks_mut::<SAMPLES_PER_SECTOR>();
+		if ! rem.is_empty() {
+			std::hint::cold_path();
 			return Err(RipRipError::Bug("OffsetRipIter slice length not sector-aligned!"));
 		}
-		let write = EitherChunksIter::new(slice, backwards);
+		let write = EitherIter::new(chunks.iter_mut(), backwards);
 
 		// We're good if the lengths match.
 		if write.len() == read.len() { Ok(Self { read, write }) }
@@ -69,7 +75,7 @@ impl<'a> OffsetRipIter<'a> {
 }
 
 impl<'a> Iterator for OffsetRipIter<'a> {
-	type Item = (i32, &'a mut[RipSample]);
+	type Item = (i32, &'a mut [RipSample; SAMPLES_PER_SECTOR]);
 
 	fn next(&mut self) -> Option<Self::Item> {
 		let a = self.read.next()?;
@@ -92,29 +98,32 @@ impl std::iter::FusedIterator for OffsetRipIter<'_> {}
 
 
 #[derive(Debug)]
-/// # Forwards/Backwards Chunks.
+/// # Forwards/Backwards Iterator.
 ///
-/// This enum exists solely to allow us to hold either a forwards or backwards
-/// mutable chunk iterator under a single variable type. All iterator business
-/// is passed straight on through.
-enum EitherChunksIter<'a> {
-	/// # Forward Reader.
-	Forward(ChunksExactMut<'a, RipSample>),
+/// This enum exists solely to allow us to hold both forward- and backward-
+/// traversing copies of an iterator.
+///
+/// All iteration duties are simply passed through to the underlying variant.
+enum EitherIter<I> {
+	/// # Forward.
+	Forward(I),
 
-	/// # Backward Reader.
-	Backward(RChunksExactMut<'a, RipSample>)
+	/// # Backward.
+	Backward(Rev<I>),
 }
 
-impl<'a> EitherChunksIter<'a> {
+impl<I: DoubleEndedIterator + ExactSizeIterator> EitherIter<I> {
 	/// # New Instance.
-	fn new(raw: &'a mut[RipSample], backwards: bool) -> Self {
-		if backwards { Self::Backward(raw.rchunks_exact_mut(usize::from(SAMPLES_PER_SECTOR))) }
-		else { Self::Forward(raw.chunks_exact_mut(usize::from(SAMPLES_PER_SECTOR))) }
+	fn new(iter: I, backwards: bool) -> Self {
+		if backwards { Self::Backward(iter.rev()) }
+		else { Self::Forward(iter) }
 	}
 }
 
-impl<'a> Iterator for EitherChunksIter<'a> {
-	type Item = &'a mut[RipSample];
+impl<I: DoubleEndedIterator + ExactSizeIterator> Iterator for EitherIter<I> {
+	type Item = <I as Iterator>::Item;
+
+	#[inline]
 	fn next(&mut self) -> Option<Self::Item> {
 		match self {
 			Self::Forward(i) => i.next(),
@@ -122,13 +131,15 @@ impl<'a> Iterator for EitherChunksIter<'a> {
 		}
 	}
 
+	#[inline]
 	fn size_hint(&self) -> (usize, Option<usize>) {
 		let len = self.len();
 		(len, Some(len))
 	}
 }
 
-impl ExactSizeIterator for EitherChunksIter<'_> {
+impl<I: DoubleEndedIterator + ExactSizeIterator> ExactSizeIterator for EitherIter<I> {
+	#[inline]
 	fn len(&self) -> usize {
 		match self {
 			Self::Forward(i) => i.len(),
@@ -137,57 +148,7 @@ impl ExactSizeIterator for EitherChunksIter<'_> {
 	}
 }
 
-impl std::iter::FusedIterator for EitherChunksIter<'_> {}
-
-
-
-#[derive(Debug, Clone)]
-/// # Forwards/Backwards Range.
-///
-/// This enum exists solely to allow us to hold either a forwards or backwards
-/// range iterator under a single variable type. All iterator business is
-/// passed straight on through.
-enum EitherRangeIter {
-	/// # Forward Iter.
-	Forward(Range<i32>),
-
-	/// # Backward Iter.
-	Backward(Rev<Range<i32>>)
-}
-
-impl EitherRangeIter {
-	/// # New Instance.
-	fn new(rng: Range<i32>, backwards: bool) -> Self {
-		if backwards { Self::Backward(rng.rev()) }
-		else { Self::Forward(rng) }
-	}
-}
-
-impl Iterator for EitherRangeIter {
-	type Item = i32;
-	fn next(&mut self) -> Option<Self::Item> {
-		match self {
-			Self::Forward(i) => i.next(),
-			Self::Backward(i) => i.next(),
-		}
-	}
-
-	fn size_hint(&self) -> (usize, Option<usize>) {
-		let len = self.len();
-		(len, Some(len))
-	}
-}
-
-impl ExactSizeIterator for EitherRangeIter {
-	fn len(&self) -> usize {
-		match self {
-			Self::Forward(i) => i.len(),
-			Self::Backward(i) => i.len(),
-		}
-	}
-}
-
-impl std::iter::FusedIterator for EitherRangeIter {}
+impl<I: DoubleEndedIterator + ExactSizeIterator + FusedIterator> FusedIterator for EitherIter<I> {}
 
 
 
@@ -196,9 +157,9 @@ mod test {
 	use super::*;
 
 	#[test]
-	fn t_either_range_iter() {
-		let a: Vec<i32> = EitherRangeIter::new(5..100, false).collect();
-		let mut b: Vec<i32> = EitherRangeIter::new(5..100, true).collect();
+	fn t_either_iter() {
+		let a: Vec<i32> = EitherIter::new(5..100, false).collect();
+		let mut b: Vec<i32> = EitherIter::new(5..100, true).collect();
 		assert_ne!(a, b, "Sets should be in the opposite order!");
 		assert!(! a.contains(&100), "The range is supposed to be exclusive.");
 		b.reverse();

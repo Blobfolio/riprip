@@ -101,7 +101,7 @@ impl TrackQuality {
 		for v in src {
 			match v {
 				RipSample::Tbd | RipSample::Bad(_) => { bad += 1; },
-				RipSample::Lead => { confirmed += 1; },
+				RipSample::Lead | RipSample::Repair(_) => { confirmed += 1; },
 				RipSample::Maybe(_) => {
 					if v.is_likely(rereads) { likely += 1; }
 					else { maybe += 1; }

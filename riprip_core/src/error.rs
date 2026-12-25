@@ -110,10 +110,15 @@ UNUSUAL SETTINGS:"), ansi!((dim, violet) "
         --confidence <NUM>
                       Consider a track accurately ripped — i.e. stop working on
                       it — when AccurateRip and/or CUETools matches are found
-                      with a confidence of at least <NUM>. Raise this value if
-                      you personally fucked up the database(s) with prior bad
-                      rips, otherwise the default should be fine. Haha.
+                      with a confidence of at least <NUM>. (The parity data
+                      used for repair must likewise meet this threshold.) Raise
+                      <NUM> if you personally fucked up the database(s) with
+                      prior bad rips, otherwise stick with the default. Haha.
                       [default: 3; range: 1..=10]", ansi!((dim, violet) "
+                      ---------------------------------------------------------"), "
+        --no-ctdb-repair
+                      Do not try to correct complete-but-inaccurate rips using
+                      parity data from the CUETools database.", ansi!((dim, violet) "
                       ---------------------------------------------------------"), "
         --sync        Confirm sector positioning with subchannel data (when
                       available) to make sure the drive is actually reading
@@ -247,6 +252,9 @@ pub enum RipRipError {
 	/// # State Save.
 	StateSave(u8),
 
+	/// # State Version.
+	StateVersion(u8),
+
 	/// # Subchannel Desync.
 	SubchannelDesync,
 
@@ -335,6 +343,10 @@ impl fmt::Display for RipRipError {
 			Self::RipOverflow => f.write_str("The numbers are too big for this system architecture."),
 			Self::StateCorrupt(n) => write!(f, "The state data for track #{n} is corrupt; rerip this track with --no-resume to start over."),
 			Self::StateSave(n) => write!(f, "Unable to save the state data for track #{n}."),
+			Self::StateVersion(n) => write!(
+				f,
+				"Track #{n} cannot be resumed with this Rip Rip version due to internal formatting changes; temporarily revert to the previous release or use --no-resume to start over.",
+			),
 			Self::SubchannelDesync => f.write_str("Subchannel desync."),
 			Self::TrackFormat(n) => write!(f, "Unsupported track type ({n})."),
 			Self::TrackLba(n) => write!(f, "Unable to obtain LBA ({n})."),

@@ -49,6 +49,10 @@ long = "--no-metadata"
 description = "Do not try to read/parse CD-Text, MCN, and track ISRC metadata from the disc. This can speed up initialization, particularly for discs with a lot of damage."
 
 [[package.metadata.bashman.switches]]
+long = "--no-ctdb-repair"
+description = "Do not try to correct complete-but-inaccurate rips using parity data from the CUETools database."
+
+[[package.metadata.bashman.switches]]
 long = "--no-resume"
 description = "Ignore any previous rip states, starting over from scratch."
 
@@ -96,7 +100,7 @@ description = "Drive cache can interfere with re-read accuracy. If your drive ca
 [[package.metadata.bashman.options]]
 long = "--confidence"
 label = "<NUM>"
-description = "Consider a track accurately ripped — i.e. stop working on it — when AccurateRip and/or CUETools matches are found with a confidence of at least <NUM>. [default: 3; range: 1..=10]"
+description = "Consider a track accurately ripped — i.e. stop working on it — when AccurateRip and/or CUETools matches are found with a confidence of at least <NUM>. (The parity data used for repair must likewise meet this threshold.) Raise <NUM> if you personally fucked up the database(s) with prior bad rips, otherwise stick with the default. Haha. [default: 3; range: 1..=10]"
 
 [[package.metadata.bashman.options]]
 short = "-d"

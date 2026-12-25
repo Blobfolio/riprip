@@ -198,7 +198,12 @@ impl Iterator for RipBufferIter<'_> {
 			// the slice to an array because we know it's the right length, but
 			// -O3 figures that out, so it doesn't make any difference.
 			let pos = self.pos * 4;
-			let sample: Sample = self.set[pos..pos + 4].try_into().ok()?;
+			let sample: Sample = [
+				self.set[pos],
+				self.set[pos + 1],
+				self.set[pos + 2],
+				self.set[pos + 3],
+			];
 
 			// C2 is at the end, and stored in half-bytes, so that's fun.
 			let pos = usize::from(CD_DATA_SIZE) + self.pos.wrapping_div(2);

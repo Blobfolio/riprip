@@ -2,10 +2,7 @@
 # Rip Rip Hooray: Rip Manifests
 */
 
-use cdtoc::{
-	Toc,
-	Track,
-};
+use cdtoc::Track;
 use crate::{
 	Barcode,
 	cache_prefix,
@@ -18,6 +15,7 @@ use crate::{
 	Isrc,
 	IsrcMap,
 	macros::log,
+	SavedRip,
 	SavedRips,
 };
 use std::{
@@ -66,7 +64,6 @@ impl<'a> RipManifest<'a> {
 	/// Initialize a new writer instance (without writing anything). Returns
 	/// `None` if the rip is incomplete.
 	pub(crate) fn new(
-		toc: &'a Toc,
 		ripped: &'a SavedRips,
 		barcode: Option<Barcode>,
 		isrcs: Option<&'a IsrcMap>,
@@ -77,11 +74,12 @@ impl<'a> RipManifest<'a> {
 		let mut htoa = None;
 
 		// Sort out the tracks first, making sure they're all accounted for.
+		let toc = ripped.toc();
 		let mut tracks = Vec::with_capacity(ripped.len());
 		for track in toc.audio_tracks() {
 			// Make sure the track was ripped.
 			if
-				let Some((dst, _, _)) = ripped.get(&track.number()) &&
+				let Some(dst) = ripped.get(track.number()).map(SavedRip::path) &&
 				dst.is_file() &&
 				let Some(name) = dst.file_name().and_then(OsStr::to_str)
 			{
@@ -102,7 +100,7 @@ impl<'a> RipManifest<'a> {
 		if let Some(track) = toc.htoa() {
 			// Make sure the track was ripped.
 			if
-				let Some((dst, _, _)) = ripped.get(&track.number()) &&
+				let Some(dst) = ripped.get(track.number()).map(SavedRip::path) &&
 				dst.is_file() &&
 				let Some(name) = dst.file_name().and_then(OsStr::to_str)
 			{

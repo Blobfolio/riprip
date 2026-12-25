@@ -6,7 +6,7 @@
 [![contributions welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square&label=contributions)](https://github.com/Blobfolio/riprip/issues)
 
 
-Rip Rip Hooray! is a specialized audio CD-ripper for Linux and macOS that is optimized for _track recovery_.
+Rip Rip Hooray! is a specialized audio CD-ripper for Linux and macOS (and Windows too) that is optimized for _track recovery_.
 
 <img src="https://github.com/Blobfolio/riprip/raw/master/riprip_core/skel/riprip-a.webp" width="30%" alt="Rip Rip rip settings confirmation screen."></img> <img src="https://github.com/Blobfolio/riprip/raw/master/riprip_core/skel/riprip-b.webp" width="60%" alt="Rip Rip rip settings confirmation screen."></img>
 
@@ -28,6 +28,7 @@ Beyond that, it supports all the good things:
 * Subchannel timecode synchronization
 * Drive read offset auto-detection and correction
 * [AccurateRip](https://accuraterip.com/) and [CUETools](https://cue.tools/wiki/CUETools_Database) checksum verification
+* CUETools parity/repair[^1]
 * HTOA (pregap) tracks
 * CD-Text and Sub-Q metadata
 * Cache busting
@@ -48,7 +49,7 @@ Rip Rip can also be used to summarize a disc's track layout, and calculate and d
 
 ## Requirements
 
-Rip Rip Hooray! is a command line application for 64-bit Linux and macOS, though it'll technically run on x64 Windows 11[^1] too if that's all you've got.
+Rip Rip Hooray! is a command line application for 64-bit Linux and macOS, though it'll run on x64 Windows 11[^2] too if that's all you've got. :laughing:
 
 It's fully self-contained and has no other runtime dependencies.
 
@@ -62,10 +63,6 @@ Because of its focus on _recovery_, Rip Rip Hooray! imposes stricter requirement
 * C2 Error Pointers
 
 The drive will also need a known [read offset](https://www.accuraterip.com/driveoffsets.htm) to be auto-detected, or you'll need to know and enter the appropriate value using the `-o`/`--offset` option.
-
-If your drive has a read buffer cache that isn't auto-detected, enter its size in **kilobytes** with the `-c`/`--cache` option so Rip Rip can try to mitigate its effects.
-
-Programmatic detection of cache size is unreliable, so Rip Rip maintains its own manual list. To have your drive included, simply open an [issue](https://github.com/Blobfolio/riprip/issues) with your drive's vendor/model string — as displayed by Rip Rip — and a link to a manual/spec page showing the value.
 
 
 ### Disk/RAM
@@ -83,9 +80,9 @@ Rip Rip Hooray! does its best to _mitigate_ drive confusion and inconsistency, b
 
 When a disc's surface is as pocked and cratered as the moon's, or disc rot has started to take hold, chances are some of that data will remain inaccessible, no matter how many times a drive, or multiple drives, attempts to re-read it.
 
-(The unaffiliated) [CUETools](http://cue.tools/wiki/Main_Page)'s repair feature can be instrumental in filling in those final bits. If Rip Rip can't confirm the rips, toss them into CUETools to see if they're _close enough_ for automatic repair. If not, run another Rip Rip pass and try again. Rinse and repeat.
+Rip Rip can often correct minor discrepancies automatically using parity data from the [CUETools](http://cue.tools/wiki/Main_Page) database, but that reference isn't available for all discs, and even when it is, _your_ rip still needs to be accurate _enough_ that the outstanding issues can be qualified as "minor".
 
-Hopefully with a little back-and-forth, you'll wind up with perfect rips, one way or another!
+Depending on what you're working with, it might take one pass or a dozen, but sooner or later, you'll have successfully rescued everything, or everything you can.
 
 
 
@@ -111,15 +108,11 @@ riprip
 ```
 
 > [!NOTE]
-> Some systems will require you run `sudo riprip`[^2] instead.
+> Some systems will require you run `sudo riprip`[^3] instead.
 
-Rip Rip will check each track against both the [AccurateRip](https://accuraterip.com/) and [CUETools](https://cue.tools/wiki/CUETools_Database) databases to verify its accuracy, letting you know which were rescued, and which need more work.
+Rip Rip will compare each ripped track against both the [AccurateRip](https://accuraterip.com/) and [CUETools](https://cue.tools/wiki/CUETools_Database) databases to verify the result, and let you know where things stand at the end of each run.
 
 If _all_ tracks verify, hooray! You're done!
-
-If not, try opening the generated `.cue` with [CUETools](http://cue.tools/wiki/CUETools) to see if it can automatically "repair" the rip for you. (Linux users can [run CUETools via WINE](https://blobfolio.com/2023/cuetools-wine/).)
-
-If that works, hooray! You're done!
 
 If not, _iterate!_
 
@@ -130,11 +123,9 @@ Simply re-run Rip Rip to refine the results. It will pick up from where it left 
 riprip
 ```
 
-Same as before, if any problem tracks remain, open up CUETools to see if they're accurate _enough_ for automatic "repair".
-
 Rinse and repeat!
 
-If you know you'll need several more passes to get the data good enough for CUETools, you can automate them with the `-p`/`--passes` option, like:
+If you know you'll need several more passes to get the data good enough for verification or automatic repair, you can automate them with the `-p`/`--passes` option, like:
 
 ```bash
 # Run through each track up to three times, if needed.
@@ -183,16 +174,21 @@ Optical drives and drivers are weird, so please don't hesitate to open an [issue
 
 ## Installation
 
-Debian and Ubuntu users can grab the x86-64-v3 `.deb` package attached to the [latest release](https://github.com/Blobfolio/riprip/releases/latest), and Arch Linux users can install the same through [AUR](https://aur.archlinux.org/packages/riprip-bin) (thanks @Dominiquini!).
+| System | Architecture | Method | :heart: |
+| ------ | ------------ | ------ | --- |
+| Arch Linux,<br>CachyOS,<br>etc. | x86-64-v3 | [AUR](https://aur.archlinux.org/packages/riprip-bin) | @dominiquini |
+| Debian,<br>Ubuntu,<br>etc. | x86-64-v3 | [`.deb`](https://github.com/Blobfolio/riprip/releases/latest) | |
+| macOS | arm64 | [coming soon](https://github.com/Blobfolio/riprip/issues/18) | @elmattic |
+| Windows 11 | x64 | [`.exe`](https://github.com/Blobfolio/riprip/releases/latest) | |
 
-(Homebrew integration for macOS is [coming soon](https://github.com/Blobfolio/riprip/issues/18).)
+To get Rip Rip up and running on other supported systems…
 
-To get Rip Rip up and running on other supported systems, it just needs to be built from source.
+### Building From Source
 
 There are a few pre-requisites, but unless this is the first package you've ever tried to build, you probably already have them:
 
 * [Rust](https://rustup.rs/) (latest stable)
-* `clang` or `gcc` (Linux), `Xcode` (macOS)[^3], `MSVC` (Windows)
+* `clang` or `gcc` (Linux), `Xcode` (macOS)[^4], `MSVC` (Windows)
 * [`CMake`](https://github.com/aws/aws-lc-rs/blob/main/aws-lc-sys/CMakeLists.txt#L4C32-L4C42)
 
 > [!NOTE]
@@ -218,7 +214,7 @@ If you run into any issues or would like to help make Rip Rip available on more 
 
 ### Offline/Vendored Builds
 
-If your build environment lacks networking support, pre-download the `Source code (tar.gz)` and `vendored-sources.tar.zst` assets attached to the [release](https://github.com/Blobfolio/riprip/releases/latest), then:
+If your build environment lacks networking support, pre-download the `Source code (tar.gz)` and `vendored-sources.tar.zst` [release assets](https://github.com/Blobfolio/riprip/releases/latest), then:
 
 ```bash
 # Extract the source code.
@@ -242,6 +238,7 @@ cargo build \
 
 
 
-[^1]: The Windows Command Line Experience™ frankly sucks. Haha.
-[^2]: To enable "sudo" on Windows, see [here](https://learn.microsoft.com/en-us/windows/advanced-settings/sudo/).
-[^3]: To install Xcode, run: `xcode-select --install`
+[^1]: Similar to [CIRC](https://en.wikipedia.org/wiki/Cross-interleaved_Reed%E2%80%93Solomon_coding),<sup>([See Also](https://en.wikipedia.org/wiki/Lie-to-children))</sup> Rip Rip leverages known [Reed-Solomon codewords](https://en.wikipedia.org/wiki/Reed%E2%80%93Solomon_error_correction) to (try to) automatically correct any small, scattered error bursts tainting imperfect rips. The mathematics are all-or-nothing; either _every_ visible track will come away clean and perfect, or repair will fail, leaving your rip exactly as it was before the attempt.
+[^2]: The Windows Command Line Experience™ has never been _great_, but it's at least tolerable with [Windows Terminal](https://en.wikipedia.org/wiki/Windows_Terminal) or something like [Ghostty](https://github.com/phalladar/ghostty-windows).
+[^3]: To enable "sudo" on Windows, see [here](https://learn.microsoft.com/en-us/windows/advanced-settings/sudo/).
+[^4]: To install Xcode, run: `xcode-select --install`

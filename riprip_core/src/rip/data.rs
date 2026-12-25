@@ -15,6 +15,7 @@ use crate::{
 	RipOptions,
 	RipRipError,
 	RipSample,
+	Sample,
 	SAMPLE_OVERREAD,
 	SAMPLES_PER_SECTOR,
 	state_path,
@@ -26,16 +27,23 @@ use std::{
 		BufReader,
 		BufWriter,
 	},
-	path::PathBuf,
+	path::{
+		Path,
+		PathBuf,
+	},
 	range::legacy::Range,
 };
 use super::{
+	ctdb::RepairResult,
 	OffsetRipIter,
 	sample::RipSector,
 	TrackQuality,
 };
 
 
+
+/// # Sample Replacements.
+pub(super) type RepairedSamples = Box<[(usize, RipSample, Sample)]>;
 
 /// # Buffer Size.
 ///
@@ -47,18 +55,18 @@ const BUFFER_SIZE: usize = 16 * 1024;
 /// This is used to identify `RipState` files, as well as the format "version"
 /// used at the time of their construction, making sure we don't waste time
 /// trying to shove bytes into the wrong format.
-const MAGIC: [u8; 8] = *b"RRip0003";
+const MAGIC: [u8; 8] = *b"RRip0004";
 
 /// # Wave Header.
 ///
 /// Every header is the same, except for two four-byte blocks specifying the
 /// file and data sizes.
-const WAVE_HEADER: [u8; 44] = [
+pub(super) const WAVE_HEADER: [u8; 44] = [
 	82, 73, 70, 70,    // "RIFF"
 	0, 0, 0, 0,        // Total file size, minus RIFF and these four bytes
 	87, 65, 86, 69,    // "WAVE"
 	102, 109, 116, 32, // "fmt "
-	16, 0, 0, 0,       // 16: length of the above.
+	16, 0, 0, 0,       // 16: length of the "fmt" chunk data to follow.
 	1, 0,              // 1: PCM format.
 	2, 0,              // 2: Number of channels.
 	68, 172, 0, 0,     // 44,100: Sample rate.
@@ -66,7 +74,7 @@ const WAVE_HEADER: [u8; 44] = [
 	4, 0,              // 4: bps * channels / 8.
 	16, 0,             // 16: Bits per sample.
 	100, 97, 116, 97,  // "data"
-	0, 0, 0, 0,        // Size of the data portion (all that comes next).
+	0, 0, 0, 0,        // Length of the "data" chunk data to follow.
 ];
 
 
@@ -141,6 +149,56 @@ impl RipState {
 		Ok(out)
 	}
 
+	/// # From Repaired Wave.
+	///
+	/// Load the state, replacing its samples with those from an allegedly
+	/// repaired wave export.
+	pub(super) fn from_repair(
+		toc: &Toc,
+		track: Track,
+		opts: &RipOptions,
+		outcome: &RepairResult,
+	) -> Option<(Self, RepairedSamples)> {
+		if ! outcome.repaired(track) { return None; }
+		let src = outcome.track_path(track)?;
+
+		let mut state = Self::new(toc, track, &opts.preserve_data()).ok()?;
+
+		// Read the temporary wave export. (No need to parse the header; we
+		// wrote this file ourselves just a moment ago and will only end up
+		// keeping the result if the checksum checks out.)
+		let wav = std::fs::read(&src).ok()?;
+		let (wav_slice, rem) = wav.get(WAVE_HEADER.len()..)?.as_chunks::<{BYTES_PER_SAMPLE as usize}>();
+		if ! rem.is_empty() { return None; }
+
+		// Tease out the corresponding slice in state.
+		let rng = state.inner_index_track_rng();
+		let state_slice = state.data.get_mut(rng)?;
+		if state_slice.len() != wav_slice.len() { return None; }
+
+		// Replace the samples.
+		let mut replaced = Vec::with_capacity(256);
+		for (k, (old, new)) in state_slice.iter_mut().zip(wav_slice).enumerate() {
+			if let Some(dropped) = old.update_repair(*new) {
+				replaced.push((k, dropped, *new));
+			}
+		}
+
+		// Return it if we changed anything.
+		if replaced.is_empty() { None }
+		else { Some((state, replaced.into_boxed_slice())) }
+	}
+
+	#[must_use]
+	/// # Exists?
+	///
+	/// Returns `true` if the state file exists.
+	///
+	/// Note this does not actually check whether or not the state is _valid_.
+	pub(crate) fn exists(toc: &Toc, track: Track) -> bool {
+		state_path(toc, track).is_ok_and(|path| path.is_file())
+	}
+
 	/// # Replace (Track).
 	///
 	/// Same as `RipState::new`, but re-use the existing instance's allocations
@@ -198,6 +256,11 @@ impl RipState {
 				// Magic header.
 				let mut buf = [0_u8; MAGIC.len()];
 				if file.read_exact(&mut buf).is_err() || buf != MAGIC {
+					// Version change?
+					if matches!(buf, [b'R', b'R', b'i', b'p', b'0'..=b'9', b'0'..=b'9', b'0'..=b'9', b'0'..=b'9']) {
+						return Err(RipRipError::StateVersion(idx));
+					}
+
 					return Err(RipRipError::StateCorrupt(idx));
 				}
 
@@ -256,6 +319,38 @@ impl RipState {
 		before != self.quick_hash()
 	}
 
+	/// # Save State (Repair).
+	///
+	/// Same as `RipState::save_state`, except the previous state file is
+	/// backed up instead of being overwritten outright.
+	pub(crate) fn save_repair_state(&self) -> Result<(), RipRipError> {
+		// The regular state path.
+		let src = state_path(&self.toc, self.track)
+			.map_err(|_| RipRipError::StateSave(self.track.number()))?;
+
+		// The destination we'll be copying to.
+		let dst = src.with_added_extension(format!(
+			"pre-repair-{}",
+			utc2k::unixtime(),
+		));
+
+		// In practice this should always be a file!
+		if src.is_file() {
+			std::fs::copy(&src, &dst)
+				.map_err(|_| RipRipError::StateSave(self.track.number()))?;
+		}
+
+		let res = self.save_state();
+
+		// If for some reason we couldn't replace the state, try to remove
+		// the backup.
+		if res.is_err() && dst.is_file() {
+			let _res = std::fs::remove_file(&dst);
+		}
+
+		res
+	}
+
 	/// # Save State.
 	///
 	/// Save a copy of the state to disk so the rip can be resumed at some
@@ -293,6 +388,7 @@ impl RipState {
 				sector.serialize_into(v, &mut buf).ok_or(RipRipError::StateSave(idx))?;
 			}
 		}
+
 		// Save the tmpfile to dst.
 		writer.finish()
 	}
@@ -307,42 +403,10 @@ impl RipState {
 	/// This will bubble up any I/O-related errors encountered, but should be
 	/// fine.
 	pub(crate) fn save_track(&self) -> Result<PathBuf, RipRipError> {
-		use std::io::Write;
-
 		let dst = track_path(&self.toc, self.track)?;
 		let data = self.track_slice();
-
-		// The data length is easy: four bytes per sample.
-		let data_len = u32::try_from(data.len())
-			.ok()
-			.and_then(|n| n.checked_mul(u32::from(BYTES_PER_SAMPLE)))
-			.ok_or_else(|| RipRipError::Write(dst.to_string_lossy().into_owned()))?;
-
-		// The file length excludes "RIFF" and the four bytes specifying the
-		// file length.
-		let file_len = 44 - 8 + data_len;
-
-		// Write the data!
-		let mut writer = CacheWriter::new(&dst)?;
-		{
-			let mut buf = BufWriter::with_capacity(BUFFER_SIZE, writer.writer());
-			log!(@debug "Saving track {} to disk.", self.track.number());
-
-			// The header comes first; we just need to fill out the
-			// size-related blocks before pushing it.
-			let mut header = WAVE_HEADER;
-			header[4..8].copy_from_slice(file_len.to_le_bytes().as_slice());
-			header[40..].copy_from_slice(data_len.to_le_bytes().as_slice());
-			buf.write_all(header.as_slice())
-				.map_err(|_| RipRipError::Write(dst.to_string_lossy().into_owned()))?;
-
-			// Now it's just straight PCM funtimes!
-			for v in data {
-				buf.write_all(v.as_slice())
-					.map_err(|_| RipRipError::Write(dst.to_string_lossy().into_owned()))?;
-			}
-		}
-		writer.finish()?;
+		log!(@debug "Saving track {} to disk.", self.track.number());
+		write_wave(&dst, data.iter().map(RipSample::as_array))?;
 		Ok(dst)
 	}
 }
@@ -388,18 +452,21 @@ impl RipState {
 		// Now let's figure out where to slice from. Convert the start to
 		// samples, subtract the offset (which may be negative), then subtract
 		// the first sample in the full range to get the relative slice index.
-		let idx_start = usize::try_from(
+		let Ok(idx_start) = usize::try_from(
 			lsn_start * i32::from(SAMPLES_PER_SECTOR)
 				- i32::from(offset.samples())
 				- self.rip_rng.start
-		)
-			.map_err(|_| RipRipError::Bug("Invalid OffsetRipIter starting index."))?;
+		) else {
+			std::hint::cold_path();
+			return Err(RipRipError::Bug("Invalid OffsetRipIter starting index."));
+		};
 
 		// The end is easier; just convert the lsn range to samples and add it
 		// to our start.
 		let idx_end = idx_start + (lsn_start..lsn_end).len()
 			* usize::from(SAMPLES_PER_SECTOR);
 		if self.data.len() < idx_end {
+			std::hint::cold_path();
 			return Err(RipRipError::Bug("Invalid OffsetRipIter ending index."));
 		}
 
@@ -442,6 +509,17 @@ impl RipState {
 		TrackQuality::new(slice, opts.rereads())
 	}
 
+	#[must_use]
+	/// # Repaired Samples.
+	///
+	/// Return the total number of repaired samples, if any.
+	pub(super) fn repaired_samples(&self) -> usize {
+		self.track_slice()
+			.iter()
+			.filter(|v| matches!(v, RipSample::Repair(_)))
+			.count()
+	}
+
 	/// # Track Slice.
 	///
 	/// Return a slice of the samples comprising the actual track, i.e. minus
@@ -470,6 +548,20 @@ impl RipState {
 		self.data.hash(&mut hasher);
 		hasher.finalize()
 	}
+
+	/// # Slice Hash.
+	///
+	/// A quick hash of the samples that would wind up being exported, and
+	/// nothing else.
+	pub(crate) fn pcm_hash(&self) -> u32 {
+		use std::hash::Hash;
+		let mut hasher = crc32fast::Hasher::new();
+		for sample in self.track_slice() {
+			sample.as_array().hash(&mut hasher);
+		}
+		hasher.finalize()
+	}
+
 }
 
 
@@ -478,7 +570,7 @@ impl RipState {
 ///
 /// Find the region of the disc (containing audio) that is accessible to the
 /// drive, given its offset.
-fn accessible_range(toc: &Toc, offset: ReadOffset) -> Option<Range<i32>> {
+pub(super) fn accessible_range(toc: &Toc, offset: ReadOffset) -> Option<Range<i32>> {
 	// The base leadin will usually be zero, but if there's a data session
 	// before the first track, we'll want to start with the actual audio.
 	let mut leadin =
@@ -517,4 +609,53 @@ fn track_rng_to_rip_range(track: Track) -> Option<Range<i32>> {
 			.and_then(|n| n.checked_mul(i32::from(SAMPLES_PER_SECTOR)))
 			.and_then(|n| n.checked_add(i32::from(SAMPLE_OVERREAD)))?;
 	Some(rng)
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "False positive.")]
+/// # Write WAV.
+///
+/// Write a complete WAV atomically using the usual rip export format.
+pub(super) fn write_wave(dst: &Path, data: impl ExactSizeIterator<Item = Sample>)
+-> Result<(), RipRipError> {
+	use std::io::Write;
+
+	const {
+		// We cast to u32 below and subtract eight. Let's prove the size is
+		// what it's supposed to be, since the declaration is ~500 lines
+		// earlier. Haha.
+		assert!(WAVE_HEADER.len() == 44, "BUG: `WAVE_HEADER` length != 44?");
+	}
+
+	// Save some typing. Haha.
+	let write_error = || RipRipError::Write(dst.to_string_lossy().into_owned());
+
+	// Byte length of the data portion.
+	let data_len = u32::try_from(data.len()).ok()
+		.and_then(|n| n.checked_mul(u32::from(BYTES_PER_SAMPLE)))
+		.ok_or_else(write_error)?;
+
+	// The total file length, except for the MAGIC and the four bytes this
+	// number are going to be written to.
+	let file_len = data_len.checked_add((WAVE_HEADER.len() as u32) - 8)
+		.ok_or_else(write_error)?;
+
+	let mut writer = CacheWriter::new(dst)?;
+	{
+		let mut buf = BufWriter::with_capacity(BUFFER_SIZE, writer.writer());
+
+		// Write the header first.
+		let mut header = WAVE_HEADER;
+		header[4..8].copy_from_slice(&file_len.to_le_bytes());
+		header[40..].copy_from_slice(&data_len.to_le_bytes());
+		buf.write_all(&header).map_err(|_| write_error())?;
+
+		// Now write all the samples.
+		for sample in data {
+			buf.write_all(&sample).map_err(|_| write_error())?;
+		}
+
+		// Done!
+		buf.flush().map_err(|_| write_error())?;
+	}
+	writer.finish()
 }

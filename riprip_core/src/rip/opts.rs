@@ -2,6 +2,10 @@
 # Rip Rip Hooray: Ripping Options
 */
 
+use cdtoc::{
+	Toc,
+	TrackNumSet,
+};
 use crate::{
 	CD_DATA_SIZE,
 	ReadOffset,
@@ -18,28 +22,31 @@ use super::track_idx_to_bits;
 
 
 /// # FLAG: Read Backwards.
-const FLAG_BACKWARDS: u8 =  0b0000_0001;
+const FLAG_BACKWARDS: u8 =   0b0000_0001;
 
 /// # FLAG: Flip Flop.
-const FLAG_FLIP_FLOP: u8 =  0b0000_0010;
+const FLAG_FLIP_FLOP: u8 =   0b0000_0010;
 
 /// # FLAG: Reset counts.
-const FLAG_RESET: u8 =      0b0000_0100;
+const FLAG_RESET: u8 =       0b0000_0100;
 
 /// # FLAG: Resume previous rip (when applicable).
-const FLAG_RESUME: u8 =     0b0000_1000;
+const FLAG_RESUME: u8 =      0b0000_1000;
 
 /// # FLAG: Strict C2 Mode.
-const FLAG_STRICT: u8 =     0b0001_0000;
+const FLAG_STRICT: u8 =      0b0001_0000;
 
 /// # FLAG: Subchannel Sync.
-const FLAG_SYNC: u8 =       0b0010_0000;
+const FLAG_SYNC: u8 =        0b0010_0000;
 
 /// # FLAG: Verbose.
-const FLAG_VERBOSE: u8 =    0b0100_0000;
+const FLAG_VERBOSE: u8 =     0b0100_0000;
+
+/// # FLAG: Automatic Repair.
+const FLAG_CTDB_REPAIR: u8 = 0b1000_0000;
 
 /// # FLAG: Default.
-const FLAG_DEFAULT: u8 = FLAG_RESUME;
+const FLAG_DEFAULT: u8 = FLAG_RESUME | FLAG_CTDB_REPAIR;
 
 /// # Minimum Confidence.
 const CONFIDENCE_MIN: u8 = 1;
@@ -77,7 +84,7 @@ const REREADS_REL_MAX: u8 = 10;
 ///     .with_track(15);
 ///
 /// assert_eq!(opts.passes(), 3);
-/// assert_eq!(opts.tracks().collect::<Vec<u8>>(), &[2, 3, 15]);
+/// assert_eq!(opts.tracks().iter().collect::<Vec<u8>>(), &[2, 3, 15]);
 /// ```
 pub struct RipOptions {
 	/// # Read Offset.
@@ -99,7 +106,7 @@ pub struct RipOptions {
 	flags: u8,
 
 	/// # Tracks.
-	tracks: u128,
+	tracks: TrackNumSet,
 }
 
 impl Default for RipOptions {
@@ -111,7 +118,7 @@ impl Default for RipOptions {
 			rereads: (2, 2),
 			passes: 1,
 			flags: FLAG_DEFAULT,
-			tracks: 0,
+			tracks: TrackNumSet::new(),
 		}
 	}
 }
@@ -145,6 +152,7 @@ impl fmt::Display for RipOptions {
 		}
 		write!(f, "--confidence={} ", self.confidence())?;
 		if self.flip_flop() { f.write_str("--flip-flop ")?; }
+		if ! self.ctdb_repair() { f.write_str("--no-ctdb-repair ")? }
 		if ! self.resume() { f.write_str("--no-resume ")?; }
 
 		let offset = self.offset().samples();
@@ -197,6 +205,14 @@ macro_rules! with_flag {
 
 /// ## Setters.
 impl RipOptions {
+	with_flag!(
+		with_ctdb_repair,
+		FLAG_CTDB_REPAIR,
+		"# Experimental CTDB Repair.",
+		"",
+		"Attempt checksum-verified CTDB recovery after the physical rip.",
+	);
+
 	with_flag!(
 		with_backwards,
 		FLAG_BACKWARDS,
@@ -394,7 +410,7 @@ impl RipOptions {
 	///
 	/// Add a given track number to the to-rip list.
 	pub const fn with_track(self, track: u8) -> Self {
-		let tracks = self.tracks | track_idx_to_bits(track);
+		let tracks = self.tracks.with(track);
 		Self {
 			tracks,
 			..self
@@ -406,14 +422,10 @@ impl RipOptions {
 	///
 	/// Remove a given track number from the to-rip list.
 	pub const fn without_track(self, track: u8) -> Self {
-		let flag = track_idx_to_bits(track);
-		if flag == 0 { self }
-		else {
-			let tracks = self.tracks & ! flag;
-			Self {
-				tracks,
-				..self
-			}
+		let tracks = self.tracks.without(track);
+		Self {
+			tracks,
+			..self
 		}
 	}
 
@@ -427,6 +439,15 @@ impl RipOptions {
 		"",
 		"The default is `false`.",
 	);
+
+	#[must_use]
+	/// # Safe (State) Mode.
+	///
+	/// Enable `resume` and disable `reset`, so that if a state file is opened
+	/// no changes are made to it.
+	pub const fn preserve_data(self) -> Self {
+		self.with_resume(true).with_reset(false)
+	}
 }
 
 
@@ -442,13 +463,22 @@ macro_rules! get_flag {
 
 /// # Getters.
 impl RipOptions {
-	get_flag!(backwards, FLAG_BACKWARDS, "Rip Backwards");
-	get_flag!(strict, FLAG_STRICT, "Strict C2 Error Pointers");
-	get_flag!(flip_flop, FLAG_FLIP_FLOP, "Alternate Rip Read Order");
-	get_flag!(reset, FLAG_RESET, "Reset Counts");
-	get_flag!(resume, FLAG_RESUME, "Resume Previous Rip");
-	get_flag!(sync, FLAG_SYNC, "Subchannel Sync");
-	get_flag!(verbose, FLAG_VERBOSE, "Verbose (Log) Mode");
+	get_flag!(backwards,   FLAG_BACKWARDS,   "Rip Backwards");
+	get_flag!(ctdb_repair, FLAG_CTDB_REPAIR, "Attempt CTDB Repair");
+	get_flag!(strict,      FLAG_STRICT,      "Strict C2 Error Pointers");
+	get_flag!(flip_flop,   FLAG_FLIP_FLOP,   "Alternate Rip Read Order");
+	get_flag!(reset,       FLAG_RESET,       "Reset Counts");
+	get_flag!(resume,      FLAG_RESUME,      "Resume Previous Rip");
+	get_flag!(sync,        FLAG_SYNC,        "Subchannel Sync");
+	get_flag!(verbose,     FLAG_VERBOSE,     "Verbose (Log) Mode");
+
+	#[must_use]
+	/// # All Tracks?
+	///
+	/// Returns `true` if the full album is up for rip.
+	pub const fn all_tracks(&self, toc: &Toc, htoa: bool) -> bool {
+		TrackNumSet::from_toc(toc, htoa).difference(&self.tracks).is_empty()
+	}
 
 	#[must_use]
 	/// # Cache Size.
@@ -471,7 +501,7 @@ impl RipOptions {
 
 	#[must_use]
 	/// # Has Any Tracks?
-	pub const fn has_tracks(&self) -> bool { self.tracks != 0 }
+	pub const fn has_tracks(&self) -> bool { ! self.tracks.is_empty() }
 
 	#[must_use]
 	/// # Read Offset.
@@ -488,68 +518,21 @@ impl RipOptions {
 	#[must_use]
 	/// # Tracks.
 	///
-	/// Return an iterator over the included track indices.
-	pub const fn tracks(&self) -> RipOptionsTracks {
-		RipOptionsTracks {
-			set: self.tracks,
-			pos: 0,
-		}
-	}
+	/// Return the tracks being ripped.
+	pub const fn tracks(&self) -> TrackNumSet { self.tracks }
 
 	#[must_use]
-	/// # Tracks.
+	/// # Track Range Iterator.
 	///
 	/// Return an iterator over the included track indices, collapsed into
 	/// inclusive ranges.
 	pub const fn tracks_rng(&self) -> RipOptionsTracksRng {
 		RipOptionsTracksRng {
-			set: self.tracks,
+			set: self.tracks.to_bits(),
 			pos: 0,
 		}
 	}
 }
-
-
-
-#[derive(Debug, Clone)]
-/// # Rip Option Tracks.
-///
-/// This iterator converts the `u128` monster flag back into individual `u8`
-/// track indexes.
-pub struct RipOptionsTracks {
-	/// # Tracks.
-	set: u128,
-
-	/// # Current Index.
-	pos: u8,
-}
-
-impl Iterator for RipOptionsTracks {
-	type Item = u8;
-
-	fn next(&mut self) -> Option<Self::Item> {
-		while self.pos <= TrackRange::MAX {
-			let idx = self.pos;
-			self.pos += 1;
-			if 0 != self.set & track_idx_to_bits(idx) {
-				return Some(idx);
-			}
-		}
-		None
-	}
-
-	/// # Size Hint.
-	///
-	/// There will never be more than 100 tracks (including #0).
-	fn size_hint(&self) -> (usize, Option<usize>) {
-		let max = TrackRange::new(self.pos, TrackRange::MAX)
-			.map_or(0, TrackRange::len);
-
-		(0, Some(usize::from(max)))
-	}
-}
-
-impl std::iter::FusedIterator for RipOptionsTracks {}
 
 
 
@@ -678,11 +661,11 @@ mod test {
 
 		t_flags!("backwards", with_backwards, backwards);
 		t_flags!("flip_flop", with_flip_flop, flip_flop);
-		t_flags!("reset", with_reset, reset);
-		t_flags!("resume", with_resume, resume);
-		t_flags!("strict", with_strict, strict);
-		t_flags!("sync", with_sync, sync);
-		t_flags!("verbose", with_verbose, verbose);
+		t_flags!("reset",     with_reset,     reset);
+		t_flags!("resume",    with_resume,    resume);
+		t_flags!("strict",    with_strict,    strict);
+		t_flags!("sync",      with_sync,      sync);
+		t_flags!("verbose",   with_verbose,   verbose);
 	}
 
 	#[test]
@@ -742,7 +725,7 @@ mod test {
 		assert!(opts.has_tracks(), "The track list should not be empty!");
 
 		// Pull them back.
-		let tracks = opts.tracks().collect::<Vec<u8>>();
+		let tracks = opts.tracks().iter().collect::<Vec<u8>>();
 		assert_eq!(tracks.len(), 100, "Expected 100 tracks.");
 
 		// Make sure everything is where we expect it to be.
@@ -755,7 +738,7 @@ mod test {
 		opts = RipOptions::default();
 		assert!(! opts.has_tracks(), "The track list should be empty!");
 		for idx in expected { opts = opts.with_track(idx); }
-		let real = opts.tracks().collect::<Vec<u8>>();
+		let real = opts.tracks().iter().collect::<Vec<u8>>();
 		assert_eq!(real.len(), expected.len(), "Expected {} tracks.", expected.len());
 		for (real, expected) in real.into_iter().zip(expected) {
 			assert_eq!(real, expected, "Options track mismatch: {real} instead of {expected}.");
@@ -764,7 +747,7 @@ mod test {
 		// Remove 0.
 		opts = opts.without_track(0);
 		let expected = [5, 15];
-		let real = opts.tracks().collect::<Vec<u8>>();
+		let real = opts.tracks().iter().collect::<Vec<u8>>();
 		assert_eq!(real.len(), expected.len(), "Expected {} tracks.", expected.len());
 		for (real, expected) in real.into_iter().zip(expected) {
 			assert_eq!(real, expected, "Options track mismatch: {real} instead of {expected}.");
