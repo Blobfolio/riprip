@@ -188,7 +188,7 @@ impl SavedRips {
 	}
 
 	/// # Length.
-	pub(crate) fn len(&self) -> usize { self.tracks.len() }
+	pub(crate) const fn len(&self) -> usize { self.tracks.len() }
 
 	/// # Toc.
 	pub(crate) const fn toc(&self) -> &Toc { &self.toc }

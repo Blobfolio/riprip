@@ -6,7 +6,10 @@ use crate::{
 	macros::log,
 	RipRipError,
 };
-use std::fmt;
+use std::{
+	fmt,
+	str::FromStr,
+};
 
 
 
@@ -59,6 +62,13 @@ impl fmt::Display for Barcode {
 			)
 		}
 	}
+}
+
+impl FromStr for Barcode {
+	type Err = RipRipError;
+
+	#[inline]
+	fn from_str(src: &str) -> Result<Self, Self::Err> { Self::try_from(src) }
 }
 
 impl TryFrom<&[u8]> for Barcode {

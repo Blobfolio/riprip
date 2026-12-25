@@ -68,9 +68,9 @@ dependencies = [
 
 [[package]]
 name = "cdtoc"
-version = "0.17.0"
+version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72ff445046c36961000dc4657916a064a27e6fff49148eb6297607be1c66038b"
+checksum = "47bbf2defc2211d468b376dc0186ab48f0bbd2203c275c1be252ad74659b45d6"
 dependencies = [
  "dactyl",
  "sha1",
@@ -208,22 +208,22 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "fyi_ansi"
-version = "2.8.0"
+version = "2.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50c04697290ba4d76f853c151be471cecea499a160ca6fbce93a23ab3d44af86"
+checksum = "35f50ee799361306493b92e1700d138dfa295abe2852d2498dae4d7b8c081251"
 
 [[package]]
 name = "fyi_msg"
-version = "2.8.0"
+version = "2.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fbd9698d482394f48456b53f92042b9284dc587c87c53b913d2d2caefcd746c5"
+checksum = "26366995d5d6f761b9fa7dd900188ebc307a8b01213995927af331826db1fa48"
 dependencies = [
  "dactyl",
  "fyi_ansi",
  "signal-hook",
  "terminal_size",
  "unicode-width",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -452,15 +452,15 @@ dependencies = [
 
 [[package]]
 name = "rustix"
-version = "1.1.6"
+version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
  "bitflags",
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -609,9 +609,9 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "utc2k"
-version = "0.21.1"
+version = "0.21.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "011da905f2f14f5abdb83df16ad3056a333f7eed5948854edbfd13ec8df393b1"
+checksum = "b092875211e0e04d9de558ca7d09dee79944d54dce88170df681292a7a0cbd10"
 
 [[package]]
 name = "vcpkg"

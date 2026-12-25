@@ -10,6 +10,7 @@ use dactyl::NoHash;
 use std::{
 	collections::HashMap,
 	fmt,
+	str::FromStr,
 };
 
 
@@ -64,6 +65,13 @@ impl fmt::Display for Isrc {
 			)
 		}
 	}
+}
+
+impl FromStr for Isrc {
+	type Err = RipRipError;
+
+	#[inline]
+	fn from_str(src: &str) -> Result<Self, Self::Err> { Self::try_from(src) }
 }
 
 impl TryFrom<&[u8]> for Isrc {

@@ -14,6 +14,7 @@ use dactyl::{
 use std::{
 	fmt,
 	range::legacy::RangeInclusive,
+	str::FromStr,
 };
 
 
@@ -276,8 +277,17 @@ impl DriveVendorModel {
 /// For functional reasons, values are restricted to `-2940..=2940`.
 pub struct ReadOffset(i16);
 
+impl FromStr for ReadOffset {
+	type Err = RipRipError;
+
+	#[inline]
+	fn from_str(src: &str) -> Result<Self, Self::Err> { Self::try_from(src) }
+}
+
 impl TryFrom<i16> for ReadOffset {
 	type Error = RipRipError;
+
+	#[inline]
 	fn try_from(src: i16) -> Result<Self, Self::Error> {
 		if OFFSET_RNG.contains(&src) { Ok(Self(src)) }
 		else { Err(RipRipError::ReadOffset) }
@@ -286,6 +296,7 @@ impl TryFrom<i16> for ReadOffset {
 
 impl TryFrom<&[u8]> for ReadOffset {
 	type Error = RipRipError;
+
 	fn try_from(src: &[u8]) -> Result<Self, Self::Error> {
 		if src.is_empty() { Ok(Self(0)) }
 		else {
@@ -298,6 +309,8 @@ impl TryFrom<&[u8]> for ReadOffset {
 
 impl TryFrom<&str> for ReadOffset {
 	type Error = RipRipError;
+
+	#[inline]
 	fn try_from(src: &str) -> Result<Self, Self::Error> {
 		Self::try_from(src.as_bytes())
 	}
