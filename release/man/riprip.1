@@ -1,6 +1,6 @@
-.TH "RIP RIP HOORAY!" "1" "November 2026" "riprip v0.11.1" "User Commands"
+.TH "RIP RIP HOORAY!" "1" "December 2026" "riprip v0.12.0" "User Commands"
 .SH NAME
-RIP RIP HOORAY! \- Manual page for riprip v0.11.1.
+RIP RIP HOORAY! \- Manual page for riprip v0.12.0.
 .SH DESCRIPTION
 A specialized audio CD\-ripper optimized for incremental data recovery.
 .SS USAGE:
@@ -16,6 +16,9 @@ Alternate the sector read order between passes, forwards then backwards then for
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help information to STDOUT and exit.
+.TP
+\fB\-\-no\-ctdb\-repair\fR
+Do not try to correct complete\-but\-inaccurate rips using parity data from the CUETools database.
 .TP
 \fB\-\-no\-metadata\fR
 Do not try to read/parse CD\-Text, MCN, and track ISRC metadata from the disc. This can speed up initialization, particularly for discs with a lot of damage.
@@ -52,7 +55,7 @@ Print version information to STDOUT and exit.
 Drive cache can interfere with re\-read accuracy. If your drive caches data, use this option to specify its buffer size so Rip Rip can try to mitigate it. Values with an M suffix are treated as MiB, otherwise KiB are assumed. [default: auto or 0; max: 65,535]
 .TP
 \fB\-\-confidence\fR <NUM>
-Consider a track accurately ripped — i.e. stop working on it — when AccurateRip and/or CUETools matches are found with a confidence of at least <NUM>. [default: 3; range: 1..=10]
+Consider a track accurately ripped — i.e. stop working on it — when AccurateRip and/or CUETools matches are found with a confidence of at least <NUM>. (The parity data used for repair must likewise meet this threshold.) Raise <NUM> if you personally fucked up the database(s) with prior bad rips, otherwise stick with the default. Haha. [default: 3; range: 1..=10]
 .TP
 \fB\-d\fR, \fB\-\-dev\fR <PATH>
 The device path for the optical drive containing the CD of interest, like /dev/sr0. [default: auto]

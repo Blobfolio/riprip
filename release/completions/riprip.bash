@@ -10,6 +10,7 @@ _basher___riprip() {
 		opts+=("-h")
 		opts+=("--help")
 	fi
+	[[ " ${COMP_LINE} " =~ " --no-ctdb-repair " ]] || opts+=("--no-ctdb-repair")
 	[[ " ${COMP_LINE} " =~ " --no-metadata " ]] || opts+=("--no-metadata")
 	[[ " ${COMP_LINE} " =~ " --no-resume " ]] || opts+=("--no-resume")
 	[[ " ${COMP_LINE} " =~ " --no-rip " ]] || opts+=("--no-rip")

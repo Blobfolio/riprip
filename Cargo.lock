@@ -408,7 +408,7 @@ dependencies = [
 
 [[package]]
 name = "riprip"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "argyle",
  "dactyl",
@@ -419,7 +419,7 @@ dependencies = [
 
 [[package]]
 name = "riprip_core"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "cdtoc",
  "crc32fast",
