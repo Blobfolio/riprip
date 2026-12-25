@@ -196,6 +196,7 @@ fn parse_rip_option_cache(cache: String) -> Result<u16, RipRipError> {
 		.ok_or(RipRipError::CliParse("-c/--cache"))
 }
 
+#[expect(clippy::many_single_char_names, reason = "It's fine.")]
 /// # Parse Re-read Option.
 fn parse_rip_option_reread(v: &[u8]) -> Result<(u8, u8), RipRipError> {
 	// Default.
@@ -205,15 +206,14 @@ fn parse_rip_option_reread(v: &[u8]) -> Result<(u8, u8), RipRipError> {
 	// If there's a comma, there could be up to two values. Keep the
 	// default if either is omitted.
 	let v = v.trim_ascii();
-	// TODO: use split_once once stable.
-	if let Some(pos) = v.iter().position(|b| b','.eq(b)) {
-		let tmp = &v[..pos];
-		if ! tmp.is_empty() {
-			a = u8::btou(tmp).ok_or(RipRipError::CliParse("-r/--rereads"))?;
+	if let Some((c, d)) = v.split_once(|b| b','.eq(b)) {
+		let c = c.trim_ascii();
+		if ! c.is_empty() {
+			a = u8::btou(c).ok_or(RipRipError::CliParse("-r/--rereads"))?;
 		}
-		let tmp = &v[pos + 1..];
-		if ! tmp.is_empty() {
-			b = u8::btou(tmp).ok_or(RipRipError::CliParse("-r/--rereads"))?;
+		let d = d.trim_ascii();
+		if ! d.is_empty() {
+			b = u8::btou(d).ok_or(RipRipError::CliParse("-r/--rereads"))?;
 		}
 	}
 	// A number by itself affects only the first part.
@@ -232,11 +232,10 @@ fn parse_rip_option_tracks(disc: &Disc, mut opts: RipOptions, tracks: &str)
 		if v.is_empty() { continue; }
 
 		// It might be a range.
-		// TODO: use split_once once stable.
-		if let Some(pos) = v.iter().position(|b| b'-'.eq(b)) {
+		if let Some((c, d)) = v.split_once(|b| b'-'.eq(b)) {
 			// Split.
-			let a = v[..pos].trim_ascii();
-			let b = v[pos + 1..].trim_ascii();
+			let a = c.trim_ascii();
+			let b = d.trim_ascii();
 			if a.is_empty() || b.is_empty() {
 				return Err(RipRipError::CliParse("-t/--tracks"));
 			}
